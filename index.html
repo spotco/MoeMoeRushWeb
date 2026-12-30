@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Moe Moe Rush</title>
+  <style>
+    @font-face {
+      font-family: 'Game';
+      src: url('fonts/Vanilla.ttf') format('truetype');
+      font-weight: normal;
+      font-style: normal;
+      font-display: swap;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100vw;
+      height: 100dvh;
+      overflow: hidden;
+      background: #000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Game', sans-serif;
+    }
+
+    #stage-wrap {
+      position: relative;
+      width: min(100vw, calc(100dvh * 2));
+      height: min(100dvh, calc(100vw / 2));
+      aspect-ratio: 2 / 1;
+      background: #000;
+      overflow: hidden;
+    }
+
+    #gl-canvas,
+    #ui-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    #gl-canvas {
+      z-index: 1;
+    }
+
+    #ui-canvas {
+      z-index: 2;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    #source-link {
+      position: fixed;
+      right: 10px;
+      bottom: 8px;
+      z-index: 10;
+      color: rgba(255, 255, 255, 0.45);
+      font-family: sans-serif;
+      font-size: 11px;
+      text-decoration: none;
+      transition: color 0.15s ease;
+    }
+
+    #source-link:hover {
+      color: rgba(255, 255, 255, 0.85);
+      text-decoration: underline;
+    }
+  </style>
+</head>
+<body>
+  <div id="stage-wrap">
+    <canvas id="gl-canvas" width="1000" height="500"></canvas>
+    <canvas id="ui-canvas" width="1000" height="500"></canvas>
+  </div>
+  <a id="source-link" href="https://github.com/spotco/moemoerush" target="_blank" rel="noopener noreferrer">original source</a>
+  <script type="module" src="src/Main.js"></script>
+</body>
+</html>
