@@ -141,13 +141,20 @@ export class MainMenuCard {
         }
 
         // Exact AS3 positions: (Util.WID*0.7, Util.WID*0.02) = (700, 20) & (Util.WID*0.1, Util.HEI*0.91) = (100, 455)
+        const isTouch = !!(
+            this._main &&
+            typeof this._main.isTouchMode === 'function' &&
+            this._main.isTouchMode()
+        );
         TextRenderer.render_text(ctx, 'Select Song:', Util.WID * 0.7, Util.WID * 0.02, 20, 0x000000);
         TextRenderer.render_text(
             ctx,
-            'Arrow keys (left, right, up) to play!',
+            isTouch
+                ? 'Tap a song — Left / Up / Right zones to play!'
+                : 'Arrow keys (left, right, up) to play!',
             Util.WID * 0.1,
             Util.HEI * 0.91,
-            20,
+            isTouch ? 18 : 20,
             0x000000
         );
     }
@@ -168,7 +175,7 @@ export class MainMenuCard {
         TextRenderer.render_text(ctx, b.difdesc, -105, -10, 13, b.difcolor);
 
         const rec = SaveManager.getRecord(b.key);
-        if (rec && (rec.bestScore > 0 || rec.bestRank !== 'Failed')) {
+        if (rec && rec.bestRank && rec.bestRank !== 'Failed') {
             const label = `Best: ${rec.bestRank} (${rec.bestScore})`;
             TextRenderer.render_text(ctx, label, 245, 22, 10, 0x666666, 'right', 165);
         }

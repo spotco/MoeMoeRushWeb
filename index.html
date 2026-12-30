@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Moe Moe Rush</title>
   <link rel="icon" type="image/png" href="img/ui/combotoast.png" />
   <style>
@@ -29,6 +29,12 @@
       align-items: center;
       justify-content: center;
       font-family: 'Game', sans-serif;
+      touch-action: none;
+      overscroll-behavior: none;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
     }
 
     #stage-wrap {
@@ -60,29 +66,636 @@
       -webkit-user-select: none;
     }
 
+    /* Original source link: visible ONLY on main menu */
     #source-link {
+      display: none;
       position: fixed;
       right: 10px;
       bottom: 8px;
-      z-index: 10;
-      color: rgba(255, 255, 255, 0.45);
+      z-index: 32;
+      color: rgba(255, 255, 255, 0.48);
       font-family: sans-serif;
       font-size: 11px;
       text-decoration: none;
       transition: color 0.15s ease;
     }
 
+    body.screen-menu #source-link {
+      display: block;
+    }
+
     #source-link:hover {
-      color: rgba(255, 255, 255, 0.85);
+      color: rgba(255, 255, 255, 0.88);
       text-decoration: underline;
+    }
+
+    /* =========================
+       Touch HUD (touch-mode ONLY)
+       ========================= */
+    #touch-hud {
+      display: none;
+      position: fixed;
+      top: calc(8px + env(safe-area-inset-top, 0px));
+      left: calc(8px + env(safe-area-inset-left, 0px));
+      z-index: 30;
+      gap: 8px;
+      align-items: center;
+      pointer-events: none;
+    }
+
+    body.touch-mode #touch-hud {
+      display: flex;
+    }
+
+    .touch-hud-btn {
+      display: none;
+      min-width: 44px;
+      min-height: 44px;
+      padding: 0 12px;
+      border-radius: 12px;
+      border: 1.5px solid rgba(255, 255, 255, 0.35);
+      background: rgba(15, 16, 28, 0.72);
+      color: #fff;
+      font-family: sans-serif;
+      font-size: 19px;
+      font-weight: 700;
+      line-height: 1;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      pointer-events: auto;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+      transition: transform 0.08s ease, background 0.12s ease;
+    }
+
+    .touch-hud-btn:active {
+      transform: scale(0.94);
+      background: rgba(255, 110, 144, 0.55);
+    }
+
+    body.touch-mode.screen-game:not(.game-paused):not(.game-loading-song):not(.game-ending) #touch-pause-btn {
+      display: inline-flex;
+    }
+
+    body.touch-mode:not(.screen-loading) #touch-mute-btn {
+      display: inline-flex;
+    }
+
+    #touch-mute-btn.is-muted {
+      border-color: rgba(255, 110, 144, 0.75);
+      background: rgba(80, 20, 38, 0.82);
+    }
+
+    /* =========================
+       Pause Overlay Modal (touch + desktop)
+       ========================= */
+    #pause-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      background: rgba(5, 6, 14, 0.68);
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    body.screen-game.game-paused:not(.game-ending) #pause-overlay {
+      display: flex;
+    }
+
+    .pause-card {
+      width: min(320px, 90vw);
+      background: rgba(18, 19, 32, 0.94);
+      border: 2px solid rgba(255, 140, 175, 0.65);
+      border-radius: 18px;
+      padding: 20px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      box-shadow: 0 14px 40px rgba(0, 0, 0, 0.65);
+    }
+
+    .pause-title {
+      text-align: center;
+      color: #fff;
+      font-family: 'Game', sans-serif;
+      font-size: 28px;
+      letter-spacing: 2px;
+      margin-bottom: 4px;
+      text-shadow: 0 2px 0 rgba(0, 0, 0, 0.6);
+    }
+
+    .pause-btn {
+      width: 100%;
+      min-height: 48px;
+      border-radius: 12px;
+      border: 2px solid rgba(255, 255, 255, 0.25);
+      background: rgba(255, 255, 255, 0.1);
+      color: #fff;
+      font-family: 'Game', sans-serif;
+      font-size: 18px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.12s ease, transform 0.08s ease;
+    }
+
+    .pause-btn:hover,
+    .pause-btn:active {
+      background: rgba(255, 255, 255, 0.22);
+      transform: scale(0.98);
+    }
+
+    .pause-btn.pause-primary {
+      background: linear-gradient(135deg, #ff6e90 0%, #ff4778 100%);
+      border-color: rgba(255, 255, 255, 0.45);
+    }
+
+    .pause-btn.pause-primary:hover,
+    .pause-btn.pause-primary:active {
+      background: linear-gradient(135deg, #ff85a2 0%, #ff5c88 100%);
+    }
+
+    .pause-btn.pause-danger {
+      background: rgba(185, 45, 70, 0.42);
+      border-color: rgba(255, 110, 140, 0.45);
+    }
+
+    /* =========================
+       Landscape Gameplay Touch Zones (touch-mode ONLY)
+       ========================= */
+    #landscape-zones {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 15;
+      flex-direction: row;
+      width: 100vw;
+      height: 100dvh;
+    }
+
+    .lz-zone {
+      flex: 1;
+      height: 100%;
+      position: relative;
+      transition: background 0.08s ease;
+    }
+
+    .lz-left {
+      border-right: 1px solid rgba(255, 255, 255, 0.14);
+    }
+
+    .lz-right {
+      border-left: 1px solid rgba(255, 255, 255, 0.14);
+    }
+
+    .lz-zone.is-active {
+      background: rgba(255, 130, 175, 0.22);
+    }
+
+    .lz-up.is-active {
+      background: rgba(255, 215, 110, 0.2);
+    }
+
+    .lz-pill {
+      position: absolute;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(12, 14, 24, 0.45);
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      color: rgba(255, 255, 255, 0.78);
+      font-family: sans-serif;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.6px;
+      pointer-events: none;
+      white-space: nowrap;
+      transition: background 0.08s ease, color 0.08s ease, transform 0.08s ease;
+    }
+
+    .lz-left .lz-pill {
+      left: calc(12px + env(safe-area-inset-left, 0px));
+      top: 50%;
+      transform: translateY(-50%);
+    }
+
+    .lz-up .lz-pill {
+      top: calc(10px + env(safe-area-inset-top, 0px));
+      left: 50%;
+      transform: translateX(-50%);
+    }
+
+    .lz-right .lz-pill {
+      right: calc(12px + env(safe-area-inset-right, 0px));
+      top: 50%;
+      transform: translateY(-50%);
+    }
+
+    .lz-zone.is-active .lz-pill {
+      background: rgba(255, 110, 144, 0.78);
+      border-color: rgba(255, 255, 255, 0.85);
+      color: #fff;
+    }
+
+    /* =========================
+       Portrait Touch Deck (touch-mode ONLY)
+       ========================= */
+    #portrait-deck {
+      display: none;
+    }
+
+    .portrait-panel {
+      display: none;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Portrait Song Select Cards */
+    #portrait-menu {
+      flex-direction: column;
+      justify-content: center;
+      gap: 10px;
+    }
+
+    .pm-song-card {
+      flex: 1;
+      min-height: 52px;
+      max-height: 96px;
+      width: 100%;
+      border-radius: 14px;
+      border: 2px solid rgba(255, 255, 255, 0.22);
+      background: rgba(255, 255, 255, 0.08);
+      color: #fff;
+      padding: 8px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      text-align: left;
+      cursor: pointer;
+      transition: transform 0.08s ease, background 0.12s ease, border-color 0.12s ease;
+    }
+
+    .pm-song-card:active {
+      transform: scale(0.98);
+      background: rgba(255, 110, 144, 0.25);
+      border-color: rgba(255, 140, 175, 0.8);
+    }
+
+    .pm-song-left {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    .pm-song-title {
+      font-family: 'Game', sans-serif;
+      font-size: 19px;
+      line-height: 1.15;
+      color: #fff;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .pm-song-artist {
+      font-family: sans-serif;
+      font-size: 12px;
+      color: rgba(255, 255, 255, 0.72);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .pm-song-right {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 3px;
+      flex-shrink: 0;
+    }
+
+    .pm-dif-tag {
+      font-family: sans-serif;
+      font-size: 12px;
+      font-weight: 800;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(0, 0, 0, 0.45);
+      border: 1px solid currentColor;
+    }
+
+    .pm-best {
+      font-family: sans-serif;
+      font-size: 11px;
+      color: rgba(255, 232, 130, 0.92);
+      white-space: nowrap;
+    }
+
+    /* Portrait Intro Skip Button */
+    #portrait-intro {
+      align-items: center;
+      justify-content: center;
+      padding: 12px;
+    }
+
+    #portrait-skip-btn {
+      width: 100%;
+      max-width: 360px;
+      min-height: 68px;
+      border-radius: 16px;
+      border: 2px solid rgba(255, 255, 255, 0.38);
+      background: linear-gradient(135deg, rgba(255, 110, 144, 0.35), rgba(90, 95, 175, 0.35));
+      color: #fff;
+      font-family: 'Game', sans-serif;
+      font-size: 20px;
+      letter-spacing: 0.5px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    #portrait-skip-btn:active {
+      transform: scale(0.97);
+      background: rgba(255, 110, 144, 0.6);
+    }
+
+    /* Portrait Gameplay 3-Lane Pads */
+    #portrait-pads {
+      flex-direction: row;
+      gap: 10px;
+      align-items: stretch;
+    }
+
+    .touch-pad {
+      flex: 1;
+      height: 100%;
+      min-height: 120px;
+      border-radius: 18px;
+      border: 2px solid rgba(255, 255, 255, 0.28);
+      background: rgba(255, 255, 255, 0.08);
+      color: #fff;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      cursor: pointer;
+      transition: transform 0.06s ease, background 0.08s ease, border-color 0.08s ease;
+    }
+
+    .touch-pad-left {
+      border-color: rgba(130, 200, 255, 0.45);
+      background: linear-gradient(180deg, rgba(80, 155, 255, 0.22) 0%, rgba(45, 75, 150, 0.16) 100%);
+    }
+
+    .touch-pad-up {
+      border-color: rgba(255, 215, 110, 0.5);
+      background: linear-gradient(180deg, rgba(255, 200, 80, 0.24) 0%, rgba(160, 110, 30, 0.16) 100%);
+    }
+
+    .touch-pad-right {
+      border-color: rgba(255, 130, 175, 0.5);
+      background: linear-gradient(180deg, rgba(255, 110, 155, 0.24) 0%, rgba(160, 45, 90, 0.16) 100%);
+    }
+
+    .touch-pad.is-active {
+      transform: scale(0.96);
+      border-color: #fff;
+      background: rgba(255, 140, 185, 0.55);
+      box-shadow: 0 0 22px rgba(255, 130, 175, 0.5);
+    }
+
+    .touch-pad-up.is-active {
+      background: rgba(255, 210, 90, 0.55);
+      box-shadow: 0 0 22px rgba(255, 210, 90, 0.5);
+    }
+
+    .touch-pad-left.is-active {
+      background: rgba(110, 185, 255, 0.55);
+      box-shadow: 0 0 22px rgba(110, 185, 255, 0.5);
+    }
+
+    .touch-pad-arrow {
+      font-family: sans-serif;
+      font-size: 36px;
+      line-height: 1;
+      pointer-events: none;
+    }
+
+    .touch-pad-label {
+      font-family: 'Game', sans-serif;
+      font-size: 18px;
+      letter-spacing: 1px;
+      pointer-events: none;
+    }
+
+    /* Portrait EndCard Actions */
+    #portrait-end {
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      padding: 12px;
+    }
+
+    .portrait-end-btn {
+      width: 100%;
+      max-width: 340px;
+      min-height: 60px;
+      border-radius: 16px;
+      border: 2px solid rgba(255, 255, 255, 0.35);
+      background: rgba(255, 255, 255, 0.12);
+      color: #fff;
+      font-family: 'Game', sans-serif;
+      font-size: 22px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .portrait-end-btn.primary {
+      background: linear-gradient(135deg, #ff6e90 0%, #ff4778 100%);
+      border-color: rgba(255, 255, 255, 0.55);
+    }
+
+    .portrait-end-btn:active {
+      transform: scale(0.97);
+    }
+
+    /* =========================
+       Orientation Media Queries (touch-mode ONLY)
+       ========================= */
+    @media (orientation: landscape) {
+      body.touch-mode.screen-game:not(.game-paused):not(.game-loading-song):not(.game-ending) #landscape-zones {
+        display: flex;
+      }
+    }
+
+    @media (orientation: portrait) {
+      body.touch-mode {
+        flex-direction: column;
+        align-items: stretch;
+        justify-content: flex-start;
+        background: #0b0b12;
+      }
+
+      body.touch-mode #touch-hud {
+        position: relative;
+        top: auto;
+        left: auto;
+        width: 100%;
+        min-height: calc(52px + env(safe-area-inset-top, 0px));
+        padding: calc(4px + env(safe-area-inset-top, 0px)) 10px 4px 10px;
+        background: #0b0b12;
+        flex-shrink: 0;
+        pointer-events: auto;
+      }
+
+      body.touch-mode #stage-wrap {
+        width: 100vw;
+        height: 50vw;
+        max-height: 50vw;
+        flex-shrink: 0;
+      }
+
+      body.touch-mode #portrait-deck {
+        display: flex;
+        flex: 1;
+        width: 100%;
+        min-height: 0;
+        padding: 10px 10px calc(10px + env(safe-area-inset-bottom, 0px)) 10px;
+        background: linear-gradient(180deg, #12121d 0%, #090910 100%);
+      }
+
+      body.touch-mode.screen-menu #portrait-menu {
+        display: flex;
+      }
+
+      body.touch-mode.screen-intro #portrait-intro {
+        display: flex;
+      }
+
+      body.touch-mode.screen-game:not(.game-paused):not(.game-loading-song):not(.game-ending) #portrait-pads {
+        display: flex;
+      }
+
+      body.touch-mode.screen-end #portrait-end {
+        display: flex;
+      }
+
+      /* Tuck source link neatly into top-right of portrait top bar on menu screen */
+      body.touch-mode.screen-menu #source-link {
+        top: calc(18px + env(safe-area-inset-top, 0px));
+        right: 12px;
+        bottom: auto;
+      }
     }
   </style>
 </head>
-<body>
+<body class="screen-loading">
+  <div id="touch-hud" aria-label="Game Controls">
+    <button id="touch-pause-btn" class="touch-hud-btn" type="button" aria-label="Pause">⏸</button>
+    <button id="touch-mute-btn" class="touch-hud-btn" type="button" aria-label="Toggle Mute" aria-pressed="false">🔊</button>
+  </div>
+
   <div id="stage-wrap">
     <canvas id="gl-canvas" width="1000" height="500"></canvas>
     <canvas id="ui-canvas" width="1000" height="500"></canvas>
   </div>
+
+  <div id="landscape-zones" aria-label="Touch Gameplay Zones">
+    <div class="lz-zone lz-left" data-side="left"><span class="lz-pill">◀ LEFT</span></div>
+    <div class="lz-zone lz-up" data-side="up"><span class="lz-pill">▲ UP</span></div>
+    <div class="lz-zone lz-right" data-side="right"><span class="lz-pill">RIGHT ▶</span></div>
+  </div>
+
+  <div id="portrait-deck">
+    <div id="portrait-menu" class="portrait-panel" aria-label="Song Select">
+      <button class="pm-song-card" type="button" data-song-key="days-of-dash">
+        <span class="pm-song-left">
+          <span class="pm-song-title">Days of Dash</span>
+          <span class="pm-song-artist">Konomi Suzuki</span>
+        </span>
+        <span class="pm-song-right">
+          <span class="pm-dif-tag" style="color: #DEC776;">Easy</span>
+          <span class="pm-best" data-best-for="days-of-dash"></span>
+        </span>
+      </button>
+      <button class="pm-song-card" type="button" data-song-key="weed-circulation">
+        <span class="pm-song-left">
+          <span class="pm-song-title">Weed Circulation</span>
+          <span class="pm-song-artist">Hanazawa Kana ft. Snoop Dogg</span>
+        </span>
+        <span class="pm-song-right">
+          <span class="pm-dif-tag" style="color: #00FF00;">Normal</span>
+          <span class="pm-best" data-best-for="weed-circulation"></span>
+        </span>
+      </button>
+      <button class="pm-song-card" type="button" data-song-key="my-pace-de-ikimashou">
+        <span class="pm-song-left">
+          <span class="pm-song-title">Ikimashou</span>
+          <span class="pm-song-artist">YuriYuri</span>
+        </span>
+        <span class="pm-song-right">
+          <span class="pm-dif-tag" style="color: #FF4C4C;">Hard</span>
+          <span class="pm-best" data-best-for="my-pace-de-ikimashou"></span>
+        </span>
+      </button>
+      <button class="pm-song-card" type="button" data-song-key="drop">
+        <span class="pm-song-left">
+          <span class="pm-song-title">Irony</span>
+          <span class="pm-song-artist">Claris</span>
+        </span>
+        <span class="pm-song-right">
+          <span class="pm-dif-tag" style="color: #EF843C;">Insane</span>
+          <span class="pm-best" data-best-for="drop"></span>
+        </span>
+      </button>
+    </div>
+
+    <div id="portrait-intro" class="portrait-panel">
+      <button id="portrait-skip-btn" type="button">Tap Anywhere or Skip ▶</button>
+    </div>
+
+    <div id="portrait-pads" class="portrait-panel" aria-label="Touch Attack Pads">
+      <div class="touch-pad touch-pad-left" data-side="left" role="button" aria-label="Attack Left">
+        <span class="touch-pad-arrow">◀</span>
+        <span class="touch-pad-label">LEFT</span>
+      </div>
+      <div class="touch-pad touch-pad-up" data-side="up" role="button" aria-label="Attack Up">
+        <span class="touch-pad-arrow">▲</span>
+        <span class="touch-pad-label">UP</span>
+      </div>
+      <div class="touch-pad touch-pad-right" data-side="right" role="button" aria-label="Attack Right">
+        <span class="touch-pad-arrow">▶</span>
+        <span class="touch-pad-label">RIGHT</span>
+      </div>
+    </div>
+
+    <div id="portrait-end" class="portrait-panel" aria-label="End Screen Actions">
+      <button id="portrait-retry-btn" class="portrait-end-btn primary" type="button">Retry</button>
+      <button id="portrait-menu-btn" class="portrait-end-btn" type="button">Main Menu</button>
+    </div>
+  </div>
+
+  <div id="pause-overlay" role="dialog" aria-modal="true" aria-label="Pause Menu">
+    <div class="pause-card">
+      <div class="pause-title">PAUSED</div>
+      <button id="pause-resume-btn" class="pause-btn pause-primary" type="button">Resume</button>
+      <button id="pause-restart-btn" class="pause-btn" type="button">Restart</button>
+      <button id="pause-mute-btn" class="pause-btn" type="button">🔊 Mute</button>
+      <button id="pause-exit-btn" class="pause-btn pause-danger" type="button">Exit to Menu</button>
+    </div>
+  </div>
+
   <a id="source-link" href="https://github.com/spotco/moemoerush" target="_blank" rel="noopener noreferrer">original source</a>
   <script type="module" src="src/Main.js"></script>
 </body>

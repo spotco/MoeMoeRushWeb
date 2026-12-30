@@ -23,11 +23,13 @@ function drawRoundRectPath(ctx, x, y, w, h, r) {
 export class EndCard {
     constructor(main) {
         this._main = main;
-        this._hovered = false;
+        this._hoveredBtn = null; // 'menu' | 'retry' | null
         this._disposed = false;
 
-        this._btnX = Util.WID * 0.85; // 850
-        this._btnY = Util.HEI * 0.80; // 400 (top edge at y=360)
+        this._btnX = Util.WID * 0.85; // 850 (Main Menu: x 750..950, y 360..440)
+        this._btnY = Util.HEI * 0.80; // 400
+        this._retryBtnX = 645; // Retry: x 565..725, y 360..440
+        this._retryBtnY = Util.HEI * 0.80; // 400
 
         // Play end jingle immediately and girl_end voice after 500ms
         Resource.RESC_SFX_END_JINGLE.play(0, 0, 0.6);
@@ -67,8 +69,9 @@ export class EndCard {
         this._isNewBest = false;
         if (Resource.TAR_SONG_KEY) {
             const prevRec = SaveManager.getRecord(Resource.TAR_SONG_KEY);
-            const prevBest = prevRec ? prevRec.bestScore || 0 : 0;
-            this._isNewBest = !S3DGameEngine.DID_FAIL && S3DGameEngine.SCORE > prevBest;
+            const prevCleared = !!(prevRec && prevRec.bestRank && prevRec.bestRank !== 'Failed');
+            const prevBest = prevCleared ? (prevRec.bestScore || 0) : 0;
+            this._isNewBest = !S3DGameEngine.DID_FAIL && (!prevCleared || S3DGameEngine.SCORE > prevBest);
             SaveManager.recordResult(Resource.TAR_SONG_KEY, {
                 score: S3DGameEngine.SCORE,
                 maxCombo: S3DGameEngine.CT_MAX_COMBO,
@@ -96,19 +99,36 @@ export class EndCard {
         this._lines = lines;
     }
 
-    _hitTestBtn(mx, my) {
+    _hitTestMenuBtn(mx, my) {
         const left = this._btnX - 100;
         const top = this._btnY - 40;
         return mx >= left && mx <= left + 200 && my >= top && my <= top + 80;
     }
 
+    _hitTestRetryBtn(mx, my) {
+        const left = this._retryBtnX - 80;
+        const top = this._retryBtnY - 40;
+        return mx >= left && mx <= left + 160 && my >= top && my <= top + 80;
+    }
+
     onMouseMove(mx, my) {
-        this._hovered = this._hitTestBtn(mx, my);
-        return this._hovered;
+        if (this._hitTestMenuBtn(mx, my)) {
+            this._hoveredBtn = 'menu';
+        } else if (this._hitTestRetryBtn(mx, my)) {
+            this._hoveredBtn = 'retry';
+        } else {
+            this._hoveredBtn = null;
+        }
+        return this._hoveredBtn !== null;
     }
 
     onClick(mx, my) {
-        if (this._hitTestBtn(mx, my)) {
+        if (this._hitTestRetryBtn(mx, my)) {
+            this.dispose();
+            this._main.begin_game();
+            return true;
+        }
+        if (this._hitTestMenuBtn(mx, my)) {
             this.dispose();
             this._main.show_menu();
             return true;
@@ -139,11 +159,24 @@ export class EndCard {
             }
         }
 
+        // "Retry" button at (645, 400), rect (-80, -40, 160, 80) radius 15
+        ctx.save();
+        ctx.translate(this._retryBtnX, this._retryBtnY);
+        drawRoundRectPath(ctx, -80, -40, 160, 80, 15);
+        ctx.fillStyle = this._hoveredBtn === 'retry' ? '#FFF0F5' : '#FFFFFF';
+        ctx.fill();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#000000';
+        ctx.stroke();
+
+        TextRenderer.render_text(ctx, 'Retry', 0, -20, 25, 0x000000, 'center');
+        ctx.restore();
+
         // "Main Menu" button at (850, 400), rect (-100, -40, 200, 80) radius 15
         ctx.save();
         ctx.translate(this._btnX, this._btnY);
         drawRoundRectPath(ctx, -100, -40, 200, 80, 15);
-        ctx.fillStyle = this._hovered ? '#FFF0F5' : '#FFFFFF';
+        ctx.fillStyle = this._hoveredBtn === 'menu' ? '#FFF0F5' : '#FFFFFF';
         ctx.fill();
         ctx.lineWidth = 3;
         ctx.strokeStyle = '#000000';

@@ -70,6 +70,8 @@ export class S3DGameEngine {
 
         this.ending = false;
         this.won = false;
+        this.paused = false;
+        this._paused_time = 0;
         this.fadeout_moment = 0;
         this.fadeBoxAlpha = 0;
         this._disposed = false;
@@ -199,7 +201,9 @@ export class S3DGameEngine {
         this._dt_scale = 0;
 
         this._player.init();
-        this._ingame_ui = new IngameUI();
+        this._ingame_ui = new IngameUI(this._main);
+        this.paused = false;
+        this._paused_time = 0;
 
         if (Resource.RESC_SFX_CROWD) {
             Resource.RESC_SFX_CROWD.play();
@@ -212,6 +216,7 @@ export class S3DGameEngine {
     dispose() {
         if (this._disposed) return;
         this._disposed = true;
+        this.paused = false;
 
         if (this._channel) {
             this._channel.stop();
@@ -232,8 +237,50 @@ export class S3DGameEngine {
         }
     }
 
+    pause() {
+        if (this.paused || this.ending || this._disposed) return false;
+        this.paused = true;
+        this._paused_time = this._last_time;
+        if (this._channel) {
+            this._channel.stop();
+            this._channel = null;
+        }
+        this._queued_attacks.length = 0;
+        KB.clear_pressed();
+        if (this._main && typeof this._main._syncUIState === 'function') {
+            this._main._syncUIState();
+        }
+        return true;
+    }
+
+    resume() {
+        if (!this.paused || this.ending || this._disposed) return false;
+        this.paused = false;
+        const now = performance.now();
+        this._last_time = this._paused_time;
+        if (!this._music_has_started) {
+            this._start_time = now - this._paused_time;
+            this._music_start_perf_ms = this._start_time;
+        } else {
+            this._music_start_perf_ms = now - this._paused_time;
+            if (!this._manual_clock && this._song && this._song.music) {
+                this._channel = this._song.music.play(this._paused_time, 0, 1.0);
+            }
+        }
+        this._queued_attacks.length = 0;
+        KB.clear_pressed();
+        if (this._main && typeof this._main._syncUIState === 'function') {
+            this._main._syncUIState();
+        }
+        return true;
+    }
+
+    togglePause() {
+        return this.paused ? this.resume() : this.pause();
+    }
+
     queueAttack(side) {
-        if (this.ending || this._disposed) return;
+        if (this.ending || this.paused || this._disposed) return;
         let normalized = null;
         if (side === 'left' || side === Enemy.SIDE_LEFT || side === BaseEnemy.SIDE_LEFT) {
             normalized = 'left';
@@ -276,7 +323,7 @@ export class S3DGameEngine {
     }
 
     update() {
-        if (this._disposed) return;
+        if (this._disposed || this.paused) return;
         this.update_dt();
 
         if (!this.ending) {
@@ -330,99 +377,106 @@ export class S3DGameEngine {
             const rightPressed = KB.consume_pressed(KB.RIGHT) || (rightDown && !this._last_right);
             const upPressed = KB.consume_pressed(KB.UP) || (upDown && !this._last_top);
 
-            let inputSide = null;
-            if (leftPressed) {
-                inputSide = 'left';
-            } else if (rightPressed) {
-                inputSide = 'right';
-            } else if (upPressed) {
-                inputSide = 'up';
-            } else if (this._queued_attacks.length > 0) {
-                inputSide = this._queued_attacks.shift();
+            const frameAttacks = [];
+            if (leftPressed) frameAttacks.push('left');
+            if (rightPressed) frameAttacks.push('right');
+            if (upPressed) frameAttacks.push('up');
+            while (this._queued_attacks.length > 0) {
+                frameAttacks.push(this._queued_attacks.shift());
             }
 
-            let tar_side = '';
-            let particle_spawn_pos = new Vector3D(0, 0, 1);
-            let hit_result = null;
+            for (const inputSide of frameAttacks) {
+                let tar_side = '';
+                let particle_spawn_pos = new Vector3D(0, 0, 1);
+                let hit_result = null;
 
-            if (inputSide === 'left') {
-                this._player.push_tmp_anim(this._player.ANIM_PUNCH_LEFT, 10);
-                tar_side = BaseEnemy.SIDE_LEFT;
-                particle_spawn_pos = new Vector3D(this._player.x - 100, this._player.y - 140, 0);
-                hit_result = this.attack_enemy_on_side(particle_spawn_pos, Enemy.SIDE_LEFT);
-            } else if (inputSide === 'right') {
-                this._player.push_tmp_anim(this._player.ANIM_PUNCH_RIGHT, 10);
-                tar_side = BaseEnemy.SIDE_RIGHT;
-                particle_spawn_pos = new Vector3D(this._player.x + 100, this._player.y - 140, 0);
-                hit_result = this.attack_enemy_on_side(particle_spawn_pos, Enemy.SIDE_RIGHT);
-            } else if (inputSide === 'up') {
-                this._player.push_tmp_anim(this._player.ANIM_PUNCH_TOP, 10);
-                tar_side = BaseEnemy.SIDE_TOP;
-                particle_spawn_pos = new Vector3D(this._player.x, this._player.y - 250, 0);
-                hit_result = this.attack_enemy_on_side(particle_spawn_pos, Enemy.SIDE_UP);
-            }
+                if (inputSide === 'left') {
+                    this._player.push_tmp_anim(this._player.ANIM_PUNCH_LEFT, 10);
+                    tar_side = BaseEnemy.SIDE_LEFT;
+                    particle_spawn_pos = new Vector3D(this._player.x - 100, this._player.y - 140, 0);
+                    hit_result = this.attack_enemy_on_side(particle_spawn_pos, Enemy.SIDE_LEFT);
+                } else if (inputSide === 'right') {
+                    this._player.push_tmp_anim(this._player.ANIM_PUNCH_RIGHT, 10);
+                    tar_side = BaseEnemy.SIDE_RIGHT;
+                    particle_spawn_pos = new Vector3D(this._player.x + 100, this._player.y - 140, 0);
+                    hit_result = this.attack_enemy_on_side(particle_spawn_pos, Enemy.SIDE_RIGHT);
+                } else if (inputSide === 'up') {
+                    this._player.push_tmp_anim(this._player.ANIM_PUNCH_TOP, 10);
+                    tar_side = BaseEnemy.SIDE_TOP;
+                    particle_spawn_pos = new Vector3D(this._player.x, this._player.y - 250, 0);
+                    hit_result = this.attack_enemy_on_side(particle_spawn_pos, Enemy.SIDE_UP);
+                }
 
-            // Little animations, voices, SFX, and score flyups
-            if (tar_side !== '') {
-                if (hit_result != null) {
-                    if (Math.random() > 0.8) {
-                        const rand = Math.floor(Math.random() * 3);
-                        if (rand === 0) {
-                            Resource.RESC_ILOVEYOUMOMMY_TWO.play();
-                        } else if (rand === 1) {
-                            Resource.RESC_MAYDAY.play();
-                        } else {
-                            Resource.RESC_ILOVEYOUMOMMY.play();
+                // Little animations, voices, SFX, and score flyups
+                if (tar_side !== '') {
+                    if (hit_result != null) {
+                        if (Math.random() > 0.8) {
+                            const rand = Math.floor(Math.random() * 3);
+                            if (rand === 0) {
+                                Resource.RESC_ILOVEYOUMOMMY_TWO.play();
+                            } else if (rand === 1) {
+                                Resource.RESC_MAYDAY.play();
+                            } else {
+                                Resource.RESC_ILOVEYOUMOMMY.play();
+                            }
                         }
-                    }
 
-                    const ttest = new FlyupTextParticle(
-                        Util.WID - 65,
-                        Util.HEI * 0.83,
-                        '' + Math.floor((0.07 * this._song.combo + 1) * hit_result.pointValue),
-                        50
-                    );
-                    this._ui_particles.push(ttest);
+                        const ttest = new FlyupTextParticle(
+                            Util.WID - 65,
+                            Util.HEI * 0.83,
+                            '' + Math.floor((0.07 * this._song.combo + 1) * hit_result.pointValue),
+                            50
+                        );
+                        this._ui_particles.push(ttest);
 
-                    if (
-                        hit_result.type === EnemyResult.TYPE_GREAT ||
-                        hit_result.type === EnemyResult.TYPE_PERFECT
-                    ) {
-                        if (hit_result.type === EnemyResult.TYPE_PERFECT) {
-                            S3DGameEngine.CT_PERFECT++;
+                        if (
+                            hit_result.type === EnemyResult.TYPE_GREAT ||
+                            hit_result.type === EnemyResult.TYPE_PERFECT
+                        ) {
+                            if (hit_result.type === EnemyResult.TYPE_PERFECT) {
+                                S3DGameEngine.CT_PERFECT++;
+                            } else {
+                                S3DGameEngine.CT_GOOD++;
+                            }
+                            Resource.RESC_SFX_HIT.play();
+                        } else if (hit_result.type === EnemyResult.TYPE_OK) {
+                            S3DGameEngine.CT_OK++;
+                            Resource.RESC_SFX_HIT_OK.play();
                         } else {
-                            S3DGameEngine.CT_GOOD++;
+                            Resource.RESC_SFX_MISS.play();
                         }
-                        Resource.RESC_SFX_HIT.play();
-                    } else if (hit_result.type === EnemyResult.TYPE_OK) {
-                        S3DGameEngine.CT_OK++;
-                        Resource.RESC_SFX_HIT_OK.play();
                     } else {
                         Resource.RESC_SFX_MISS.play();
+                        const neu_popup = new FlyUpFadeoutUIParticle(
+                            particle_spawn_pos.x,
+                            particle_spawn_pos.y - 40,
+                            30,
+                            Resource.RESC_POPUP_MISS
+                        );
+                        this._ui_particles.push(neu_popup);
                     }
-                } else {
-                    Resource.RESC_SFX_MISS.play();
-                    const neu_popup = new FlyUpFadeoutUIParticle(
-                        particle_spawn_pos.x,
-                        particle_spawn_pos.y - 40,
-                        30,
-                        Resource.RESC_POPUP_MISS
-                    );
-                    this._ui_particles.push(neu_popup);
                 }
+
+                // Combo milestones (updated per attack so simultaneous hits never skip thresholds)
+                if (this._song.combo < 10) {
+                    this._small_combo_achieved = false;
+                    this._medium_combo_achieved = false;
+                    this._big_combo_achieved = false;
+                } else if (this._song.combo === 10 && !this._small_combo_achieved) {
+                    this._small_combo_achieved = true;
+                } else if (this._song.combo === 25 && !this._medium_combo_achieved) {
+                    this._medium_combo_achieved = true;
+                } else if (this._song.combo === 50 && !this._big_combo_achieved) {
+                    this._big_combo_achieved = true;
+                }
+                S3DGameEngine.CT_MAX_COMBO = Math.max(this._song.combo, S3DGameEngine.CT_MAX_COMBO);
             }
 
-            // Combo milestones
+            // Ensure combo milestone reset & max combo stay accurate on frames with no attacks
             if (this._song.combo < 10) {
                 this._small_combo_achieved = false;
                 this._medium_combo_achieved = false;
                 this._big_combo_achieved = false;
-            } else if (this._song.combo === 10 && !this._small_combo_achieved) {
-                this._small_combo_achieved = true;
-            } else if (this._song.combo === 25 && !this._medium_combo_achieved) {
-                this._medium_combo_achieved = true;
-            } else if (this._song.combo === 50 && !this._big_combo_achieved) {
-                this._big_combo_achieved = true;
             }
             S3DGameEngine.CT_MAX_COMBO = Math.max(this._song.combo, S3DGameEngine.CT_MAX_COMBO);
 
@@ -588,6 +642,7 @@ export class S3DGameEngine {
     initialize_ending_sequence() {
         if (this.ending) return;
 
+        this.paused = false;
         if (this._ingame_ui) this._ingame_ui.clear();
         this._ui_particles.length = 0;
 
@@ -602,11 +657,15 @@ export class S3DGameEngine {
         this.fadeBoxAlpha = 0;
         this.ending = true;
         this.won = true;
+        if (this._main && typeof this._main._syncUIState === 'function') {
+            this._main._syncUIState();
+        }
     }
 
     initialize_losing_sequence() {
         if (this.ending) return;
 
+        this.paused = false;
         if (this._ingame_ui) this._ingame_ui.clear();
         this._ui_particles.length = 0;
 
@@ -621,6 +680,9 @@ export class S3DGameEngine {
         this.fadeBoxAlpha = 0;
         this.ending = true;
         this.won = false;
+        if (this._main && typeof this._main._syncUIState === 'function') {
+            this._main._syncUIState();
+        }
     }
 
     end_game() {

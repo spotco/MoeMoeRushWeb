@@ -5,7 +5,8 @@ import { Song } from './models/Song.js';
 import { S3DGameEngine } from './S3DGameEngine.js';
 
 export class IngameUI {
-    constructor() {
+    constructor(main = null) {
+        this._main = main;
         this._scoreTextStr = '00000000';
         this._currentScore = 0;
 
@@ -120,7 +121,9 @@ export class IngameUI {
             }
         }
 
-        // Exit hint at (0, 0), size 12, white
-        TextRenderer.render_text(ctx, 'ESC+Q to exit', 0, 0, 12, 0xFFFFFF, 'left');
+        // Exit hint at (0, 0), size 12, white (desktop only)
+        if (!(this._main && typeof this._main.isTouchMode === 'function' && this._main.isTouchMode())) {
+            TextRenderer.render_text(ctx, 'ESC+Q to exit', 0, 0, 12, 0xFFFFFF, 'left');
+        }
     }
 }

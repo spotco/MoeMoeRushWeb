@@ -11,6 +11,7 @@ export class SoundChannelHandle {
         this._stopped = false;
         this._ended = false;
         this._stoppedPositionMs = 0;
+        this._cleanupResume = null;
         this.onEnded = null;
     }
 
@@ -35,6 +36,7 @@ export class SoundChannelHandle {
     isAudioClockActive() {
         return !!(
             !this._stopped &&
+            !this._ended &&
             this._ctx &&
             this._ctx.state === 'running' &&
             this._source &&
@@ -63,6 +65,10 @@ export class SoundChannelHandle {
         this._stoppedPositionMs = this.getPositionMs();
         this._stopped = true;
         this._ended = true;
+        if (typeof this._cleanupResume === 'function') {
+            this._cleanupResume();
+            this._cleanupResume = null;
+        }
         if (this._source) {
             try {
                 this._source.onended = null;
@@ -193,38 +199,89 @@ export class SoundAsset {
         this._manager._registerHandle(handle);
 
         const startPlayback = (buffer) => {
-            if (handle._stopped || !buffer) return;
+            if (handle._stopped || handle._ended || !buffer) return;
             const ctx = this._manager.getContext();
             if (!ctx) return;
 
-            if (ctx.state === 'suspended') {
-                ctx.resume().catch(() => {});
+            const isLooping = !!(loops && loops > 0);
+            if (!isLooping && buffer.duration > 0 && offsetSec >= buffer.duration) {
+                handle._stoppedPositionMs = offsetSec * 1000;
+                handle._ended = true;
+                this._manager._unregisterHandle(handle);
+                return;
             }
 
-            try {
-                const source = ctx.createBufferSource();
-                source.buffer = buffer;
-                if (loops && loops > 0) {
-                    source.loop = true;
+            const beginWithRunningCtx = () => {
+                if (handle._stopped || handle._ended || handle._source) return;
+                if (ctx.state !== 'running') return;
+
+                try {
+                    const nowPerf = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+                    const lateSec = Math.max(0, (nowPerf - handle._startPerfTime) / 1000);
+                    const playOffset = offsetSec + (this._audioBuffer === buffer && lateSec < 0.05 ? 0 : lateSec);
+
+                    if (!isLooping && buffer.duration > 0 && playOffset >= buffer.duration) {
+                        handle._stoppedPositionMs = playOffset * 1000;
+                        handle._ended = true;
+                        this._manager._unregisterHandle(handle);
+                        return;
+                    }
+
+                    const source = ctx.createBufferSource();
+                    source.buffer = buffer;
+                    if (isLooping) {
+                        source.loop = true;
+                    }
+
+                    const gainNode = ctx.createGain();
+                    gainNode.gain.value = Math.max(0, vol);
+
+                    source.connect(gainNode);
+                    gainNode.connect(this._manager.getMasterGain());
+
+                    const clampedOffset =
+                        buffer.duration > 0
+                            ? Math.min(playOffset, Math.max(0, buffer.duration - 0.01))
+                            : 0;
+
+                    const startCtxTime = ctx.currentTime - (clampedOffset - offsetSec);
+                    handle._attachSource(ctx, source, gainNode, startCtxTime, offsetSec);
+                    source.start(0, clampedOffset);
+                } catch (_) {
+                    // Keep handle alive with performance.now() clock fallback
                 }
+            };
 
-                const gainNode = ctx.createGain();
-                gainNode.gain.value = Math.max(0, vol);
-
-                source.connect(gainNode);
-                gainNode.connect(this._manager.getMasterGain());
-
-                const nowPerf = (typeof performance !== 'undefined' ? performance.now() : Date.now());
-                const lateSec = Math.max(0, (nowPerf - handle._startPerfTime) / 1000);
-                const playOffset = offsetSec + (this._audioBuffer === buffer && lateSec < 0.05 ? 0 : lateSec);
-                const clampedOffset = buffer.duration > 0 ? Math.min(playOffset, Math.max(0, buffer.duration - 0.01)) : 0;
-
-                const startCtxTime = ctx.currentTime - (clampedOffset - offsetSec);
-                handle._attachSource(ctx, source, gainNode, startCtxTime, offsetSec);
-                source.start(0, clampedOffset);
-            } catch (_) {
-                // Keep handle alive with performance.now() clock fallback
+            if (ctx.state === 'suspended') {
+                const cleanup = () => {
+                    if (typeof ctx.removeEventListener === 'function') {
+                        ctx.removeEventListener('statechange', onStateChange);
+                    }
+                    handle._cleanupResume = null;
+                };
+                const onStateChange = () => {
+                    if (handle._stopped || handle._ended) {
+                        cleanup();
+                        return;
+                    }
+                    if (ctx.state === 'running') {
+                        cleanup();
+                        beginWithRunningCtx();
+                    }
+                };
+                handle._cleanupResume = cleanup;
+                if (typeof ctx.addEventListener === 'function') {
+                    ctx.addEventListener('statechange', onStateChange);
+                }
+                ctx.resume()
+                    .then(() => {
+                        onStateChange();
+                    })
+                    .catch(() => {});
+                return;
             }
+
+            beginWithRunningCtx();
         };
 
         if (this._audioBuffer) {
@@ -257,6 +314,7 @@ export class SoundManager {
         };
         window.addEventListener('click', onGesture, { passive: true });
         window.addEventListener('pointerdown', onGesture, { passive: true });
+        window.addEventListener('touchstart', onGesture, { passive: true });
         window.addEventListener('keydown', onGesture, { passive: true });
     }
 

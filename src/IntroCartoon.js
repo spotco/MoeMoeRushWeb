@@ -108,7 +108,24 @@ export class IntroCartoon {
             }
         }
 
-        TextRenderer.render_text(ctx, 'Press ESC to skip', 0, 0, 12, 0xFFFFFF);
+        const isTouch = !!(
+            this._main &&
+            typeof this._main.isTouchMode === 'function' &&
+            this._main.isTouchMode()
+        );
+        if (isTouch) {
+            ctx.save();
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.62)';
+            ctx.fillRect(Util.WID - 122, 6, 114, 24);
+            TextRenderer.render_text(ctx, 'Tap to skip', Util.WID - 65, 11, 13, 0xFFFFFF, 'center');
+            ctx.restore();
+        } else {
+            ctx.save();
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+            ctx.fillRect(4, 4, 152, 22);
+            TextRenderer.render_text(ctx, 'Press ESC to skip', 10, 8, 12, 0xFFFFFF, 'left');
+            ctx.restore();
+        }
     }
 
     dispose() {

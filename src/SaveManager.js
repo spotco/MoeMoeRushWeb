@@ -44,18 +44,29 @@ export class SaveManager {
             plays: 0,
         };
 
-        const effectiveRank = didFail ? 'Failed' : rank;
-        const nextRank =
-            rankIndex(effectiveRank) > rankIndex(prev.bestRank)
-                ? effectiveRank
-                : prev.bestRank;
+        const plays = (prev.plays || 0) + 1;
+        let updated;
 
-        const updated = {
-            bestScore: Math.max(prev.bestScore || 0, Math.floor(score || 0)),
-            maxCombo: Math.max(prev.maxCombo || 0, Math.floor(maxCombo || 0)),
-            bestRank: nextRank,
-            plays: (prev.plays || 0) + 1,
-        };
+        if (didFail) {
+            updated = {
+                bestScore: prev.bestScore || 0,
+                maxCombo: prev.maxCombo || 0,
+                bestRank: prev.bestRank || 'Failed',
+                plays,
+            };
+        } else {
+            const nextRank =
+                rankIndex(rank) > rankIndex(prev.bestRank)
+                    ? rank
+                    : prev.bestRank;
+
+            updated = {
+                bestScore: Math.max(prev.bestScore || 0, Math.floor(score || 0)),
+                maxCombo: Math.max(prev.maxCombo || 0, Math.floor(maxCombo || 0)),
+                bestRank: nextRank,
+                plays,
+            };
+        }
 
         all[songKey] = updated;
         SaveManager._saveAll(all);
