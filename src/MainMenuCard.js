@@ -168,7 +168,7 @@ export class MainMenuCard {
         TextRenderer.render_text(ctx, b.difdesc, -105, -10, 13, b.difcolor);
 
         const rec = SaveManager.getRecord(b.key);
-        if (rec) {
+        if (rec && (rec.bestScore > 0 || rec.bestRank !== 'Failed')) {
             const label = `Best: ${rec.bestRank} (${rec.bestScore})`;
             TextRenderer.render_text(ctx, label, 245, 22, 10, 0x666666, 'right', 165);
         }

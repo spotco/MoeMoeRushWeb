@@ -22,7 +22,7 @@ export class IntroCartoon {
     update(dtMs) {
         if (this._done) return;
 
-        if (KB.is_key_down(KB.ESCAPE)) {
+        if (KB.is_key_down(KB.ESCAPE) || KB.consume_pressed(KB.ESCAPE)) {
             this.skip();
             return;
         }

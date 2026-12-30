@@ -154,6 +154,7 @@ export class Main {
 
     show_menu() {
         this._teardownCurrent();
+        KB.clear_pressed();
         soundManager.stopAll();
         this._clearWebGL();
         this._loadingSong = false;
@@ -163,6 +164,7 @@ export class Main {
 
     show_intro() {
         this._teardownCurrent();
+        KB.clear_pressed();
         this._clearWebGL();
         this._screenName = 'intro';
         this._currentScreen = new IntroCartoon(this);
@@ -176,6 +178,7 @@ export class Main {
         }
 
         this._teardownCurrent();
+        KB.clear_pressed();
         this._loadingSong = true;
         this._screenName = 'game';
 
@@ -207,6 +210,7 @@ export class Main {
             this._game_engine.dispose();
             this._game_engine = null;
         }
+        KB.clear_pressed();
         this._clearWebGL();
         this._screenName = 'end';
         this._currentScreen = new EndCard(this);
@@ -217,6 +221,7 @@ export class Main {
             this._game_engine.dispose();
             this._game_engine = null;
         }
+        KB.clear_pressed();
         this._clearWebGL();
         this._screenName = 'end';
         this._currentScreen = new EndCard(this);
@@ -236,9 +241,10 @@ export class Main {
     }
 
     _update(dtMs) {
-        // Edge-triggered M key mute toggle
+        // Latched + edge-triggered M key mute toggle
         const mDown = KB.is_key_down(KB.M);
-        if (mDown && !this._lastMDown) {
+        const mPressed = KB.consume_pressed(KB.M) || (mDown && !this._lastMDown);
+        if (mPressed) {
             soundManager.toggleMute();
             this._muteToastMs = 1500;
         }

@@ -206,6 +206,7 @@ export class S3DGameEngine {
         }
 
         this._cover_visible = true;
+        KB.clear_pressed();
     }
 
     dispose() {
@@ -321,17 +322,20 @@ export class S3DGameEngine {
                 );
             }
 
-            // User input (edge-triggered keyboard + queued click/touch/debug attacks)
+            // User input (latched + edge-triggered keyboard + queued click/touch/debug attacks)
             const leftDown = KB.is_key_down(KB.LEFT);
             const rightDown = KB.is_key_down(KB.RIGHT);
             const upDown = KB.is_key_down(KB.UP);
+            const leftPressed = KB.consume_pressed(KB.LEFT) || (leftDown && !this._last_left);
+            const rightPressed = KB.consume_pressed(KB.RIGHT) || (rightDown && !this._last_right);
+            const upPressed = KB.consume_pressed(KB.UP) || (upDown && !this._last_top);
 
             let inputSide = null;
-            if (leftDown && !this._last_left) {
+            if (leftPressed) {
                 inputSide = 'left';
-            } else if (rightDown && !this._last_right) {
+            } else if (rightPressed) {
                 inputSide = 'right';
-            } else if (upDown && !this._last_top) {
+            } else if (upPressed) {
                 inputSide = 'up';
             } else if (this._queued_attacks.length > 0) {
                 inputSide = this._queued_attacks.shift();

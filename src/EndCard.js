@@ -27,7 +27,7 @@ export class EndCard {
         this._disposed = false;
 
         this._btnX = Util.WID * 0.85; // 850
-        this._btnY = Util.HEI * 0.75; // 375
+        this._btnY = Util.HEI * 0.80; // 400 (top edge at y=360)
 
         // Play end jingle immediately and girl_end voice after 500ms
         Resource.RESC_SFX_END_JINGLE.play(0, 0, 0.6);
@@ -126,19 +126,20 @@ export class EndCard {
             ctx.fillRect(0, 0, Util.WID, Util.HEI);
         }
 
-        // Right-aligned results text in box x = 650..950 (width 300), y = 25, size 21, white
+        // Right-aligned results text in box x = 650..950 (width 300), size 21, white
         const rightX = Util.WID * 0.65 + 300;
-        let curY = Util.HEI * 0.05;
-        const lineHeight = 21 * 1.25;
+        let curY = Util.HEI * 0.035;
         for (const line of this._lines) {
             if (line.length > 0) {
                 const color = line === 'NEW BEST!' ? 0xFFE066 : 0xFFFFFF;
                 TextRenderer.render_text(ctx, line, rightX, curY, 21, color, 'right', 300);
+                curY += 23;
+            } else {
+                curY += 14;
             }
-            curY += lineHeight;
         }
 
-        // "Main Menu" button at (850, 375), rect (-100, -40, 200, 80) radius 15
+        // "Main Menu" button at (850, 400), rect (-100, -40, 200, 80) radius 15
         ctx.save();
         ctx.translate(this._btnX, this._btnY);
         drawRoundRectPath(ctx, -100, -40, 200, 80, 15);
