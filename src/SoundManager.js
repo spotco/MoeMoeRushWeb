@@ -102,6 +102,13 @@ export class SoundAsset {
         this._fetchPromise = null;
         this._decodePromise = null;
         this._failed = false;
+        if (this._manager && typeof this._manager._registerAsset === 'function') {
+            this._manager._registerAsset(this);
+        }
+    }
+
+    isDecoded() {
+        return this._audioBuffer !== null;
     }
 
     load() {
@@ -118,6 +125,7 @@ export class SoundAsset {
             this._failed = true;
             return Promise.resolve(null);
         }
+        this._failed = false;
         this._fetchPromise = fetch(this.url)
             .then((res) => {
                 if (!res.ok) throw new Error(`HTTP ${res.status} for ${this.url}`);
@@ -131,6 +139,7 @@ export class SoundAsset {
                 return buf;
             })
             .catch(() => {
+                this._fetchPromise = null;
                 this._failed = true;
                 return null;
             });
@@ -148,34 +157,29 @@ export class SoundAsset {
         }
 
         const copy = this._rawBuffer.slice(0);
+        let settled = false;
         this._decodePromise = new Promise((resolve) => {
-            try {
-                const maybePromise = ctx.decodeAudioData(
-                    copy,
-                    (decoded) => {
-                        this._audioBuffer = decoded;
-                        resolve(decoded);
-                    },
-                    () => {
-                        this._failed = true;
-                        resolve(null);
-                    }
-                );
-                if (maybePromise && typeof maybePromise.then === 'function') {
-                    maybePromise.then(
-                        (decoded) => {
-                            this._audioBuffer = decoded;
-                            resolve(decoded);
-                        },
-                        () => {
-                            this._failed = true;
-                            resolve(null);
-                        }
-                    );
-                }
-            } catch (_) {
+            const finishOk = (decoded) => {
+                if (settled) return;
+                settled = true;
+                this._audioBuffer = decoded;
+                this._failed = false;
+                resolve(decoded);
+            };
+            const finishErr = () => {
+                if (settled) return;
+                settled = true;
+                this._decodePromise = null;
                 this._failed = true;
                 resolve(null);
+            };
+            try {
+                const maybePromise = ctx.decodeAudioData(copy, finishOk, finishErr);
+                if (maybePromise && typeof maybePromise.then === 'function') {
+                    maybePromise.then(finishOk, finishErr);
+                }
+            } catch (_) {
+                finishErr();
             }
         });
         return this._decodePromise;
@@ -183,7 +187,6 @@ export class SoundAsset {
 
     async ensureLoaded() {
         if (this._audioBuffer) return this._audioBuffer;
-        if (this._failed) return null;
         const raw = await this.load();
         if (!raw) return null;
         return await this._decode();
@@ -252,7 +255,7 @@ export class SoundAsset {
                 }
             };
 
-            if (ctx.state === 'suspended') {
+            if (ctx.state !== 'running') {
                 const cleanup = () => {
                     if (typeof ctx.removeEventListener === 'function') {
                         ctx.removeEventListener('statechange', onStateChange);
@@ -301,9 +304,15 @@ export class SoundManager {
         this._ctx = null;
         this._masterGain = null;
         this._muted = false;
+        this._unlocked = false;
         this._activeHandles = new Set();
+        this._registeredAssets = new Set();
         this._unlockBound = false;
         this._bindUnlockEvents();
+    }
+
+    _registerAsset(asset) {
+        this._registeredAssets.add(asset);
     }
 
     _bindUnlockEvents() {
@@ -312,14 +321,21 @@ export class SoundManager {
         const onGesture = () => {
             this.unlock();
         };
-        window.addEventListener('click', onGesture, { passive: true });
-        window.addEventListener('pointerdown', onGesture, { passive: true });
-        window.addEventListener('touchstart', onGesture, { passive: true });
-        window.addEventListener('keydown', onGesture, { passive: true });
+        window.addEventListener('click', onGesture, { capture: true, passive: true });
+        window.addEventListener('mousedown', onGesture, { capture: true, passive: true });
+        window.addEventListener('pointerdown', onGesture, { capture: true, passive: true });
+        window.addEventListener('pointerup', onGesture, { capture: true, passive: true });
+        window.addEventListener('touchstart', onGesture, { capture: true, passive: true });
+        window.addEventListener('touchend', onGesture, { capture: true, passive: true });
+        window.addEventListener('keydown', onGesture, { capture: true, passive: true });
     }
 
     hasContext() {
         return this._ctx !== null;
+    }
+
+    getContextState() {
+        return this._ctx ? this._ctx.state : 'uninitialized';
     }
 
     getContext() {
@@ -344,11 +360,56 @@ export class SoundManager {
         return this._masterGain;
     }
 
+    _primeSilentBuffer(ctx) {
+        if (!ctx || this._unlocked) return;
+        try {
+            const buf = ctx.createBuffer(1, 1, 22050);
+            const src = ctx.createBufferSource();
+            src.buffer = buf;
+            src.connect(ctx.destination);
+            src.start(0);
+            if (ctx.state === 'running') {
+                this._unlocked = true;
+            }
+        } catch (_) {
+            // Ignore prime errors
+        }
+    }
+
     unlock() {
         const ctx = this.getContext();
-        if (ctx && ctx.state === 'suspended') {
-            ctx.resume().catch(() => {});
+        if (!ctx) return Promise.resolve(false);
+        this._primeSilentBuffer(ctx);
+        if (ctx.state !== 'running') {
+            return ctx
+                .resume()
+                .then(() => {
+                    if (ctx.state === 'running') {
+                        this._unlocked = true;
+                        this._primeSilentBuffer(ctx);
+                    }
+                    return ctx.state === 'running';
+                })
+                .catch(() => ctx.state === 'running');
         }
+        this._unlocked = true;
+        return Promise.resolve(true);
+    }
+
+    async ensureUnlocked(timeoutMs = 200) {
+        const ctx = this.getContext();
+        if (!ctx) return false;
+        if (ctx.state === 'running') {
+            this._unlocked = true;
+            return true;
+        }
+        try {
+            await Promise.race([
+                this.unlock(),
+                new Promise((resolve) => setTimeout(resolve, timeoutMs)),
+            ]);
+        } catch (_) {}
+        return ctx.state === 'running';
     }
 
     isMuted() {

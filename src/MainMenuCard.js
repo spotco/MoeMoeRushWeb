@@ -115,6 +115,7 @@ export class MainMenuCard {
         if (sound && typeof sound.ensureLoaded === 'function') {
             sound.ensureLoaded().catch(() => {});
         }
+        Resource.ensureAllSfxDecoded().catch(() => {});
 
         if (skipIntro) {
             this._main.begin_game();

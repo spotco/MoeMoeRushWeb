@@ -182,11 +182,22 @@ export class Main {
 
     _bindTapButton(el, handler) {
         if (!el) return;
+        let lastTouchMs = 0;
         el.addEventListener(
             'touchstart',
             (e) => {
+                e.stopPropagation();
+                soundManager.unlock();
+                this._enableTouchMode();
+            },
+            { passive: true }
+        );
+        el.addEventListener(
+            'touchend',
+            (e) => {
                 e.preventDefault();
                 e.stopPropagation();
+                lastTouchMs = performance.now();
                 soundManager.unlock();
                 this._enableTouchMode();
                 handler(e);
@@ -195,6 +206,7 @@ export class Main {
         );
         el.addEventListener('click', (e) => {
             e.stopPropagation();
+            if (performance.now() - lastTouchMs < 450) return;
             soundManager.unlock();
             handler(e);
         });
@@ -415,8 +427,10 @@ export class Main {
             }
         });
 
+        let lastCanvasTouchMenuMs = 0;
         this._uiCanvas.addEventListener('click', (e) => {
             soundManager.unlock();
+            if (performance.now() - lastCanvasTouchMenuMs < 450) return;
             const { x, y } = toLogical(e.clientX, e.clientY);
             this._handlePointerAction(x, y);
         });
@@ -449,6 +463,16 @@ export class Main {
                     }
                     return;
                 }
+            },
+            { passive: false }
+        );
+
+        this._uiCanvas.addEventListener(
+            'touchend',
+            (e) => {
+                soundManager.unlock();
+                this._enableTouchMode();
+                if (!e.changedTouches || e.changedTouches.length === 0) return;
 
                 if (
                     this._screenName === 'menu' ||
@@ -456,6 +480,7 @@ export class Main {
                     this._screenName === 'end'
                 ) {
                     e.preventDefault();
+                    lastCanvasTouchMenuMs = performance.now();
                     const t = e.changedTouches[0];
                     const { x, y } = toLogical(t.clientX, t.clientY);
                     this._handlePointerAction(x, y);
@@ -559,9 +584,14 @@ export class Main {
         this._syncUIState();
 
         try {
+            const loadTasks = [
+                soundManager.ensureUnlocked(250),
+                Resource.ensureAllSfxDecoded(),
+            ];
             if (Resource.TAR_SONG_SOUND && typeof Resource.TAR_SONG_SOUND.ensureLoaded === 'function') {
-                await Resource.TAR_SONG_SOUND.ensureLoaded();
+                loadTasks.push(Resource.TAR_SONG_SOUND.ensureLoaded());
             }
+            await Promise.all(loadTasks);
         } catch (err) {
             console.warn('Song decode warning (continuing with timer fallback):', err);
         }
@@ -768,6 +798,9 @@ export class Main {
                     rank: endCard ? endCard.rank : null,
                     introFrame: intro ? intro._i_frame : null,
                     muted: soundManager.isMuted(),
+                    audioContextState: soundManager.getContextState(),
+                    songDecoded: !!(Resource.TAR_SONG_SOUND && Resource.TAR_SONG_SOUND.isDecoded()),
+                    musicClockActive: !!(eng && eng._channel && eng._channel.isAudioClockActive()),
                     touchMode: self.isTouchMode(),
                     savedRecords: SaveManager.loadAll(),
                 };

@@ -255,9 +255,36 @@ export class Resource {
         }
     }
 
+    static _PRELOAD_AUDIO_ASSETS = [];
+
+    static getSongAssets() {
+        return [
+            Resource.RESC_SONG_DAYSOFDASH,
+            Resource.RESC_SONG_WEEDCIRCULATION,
+            Resource.RESC_SONG_IKIMASHOU,
+            Resource.RESC_SONG_DROP,
+        ];
+    }
+
+    static ensureAllSfxDecoded() {
+        return Promise.all(
+            Resource._PRELOAD_AUDIO_ASSETS.map((asset) =>
+                asset && typeof asset.ensureLoaded === 'function'
+                    ? asset.ensureLoaded().catch(() => null)
+                    : Promise.resolve(null)
+            )
+        );
+    }
+
     static async loadAll(onProgress = null) {
         const imageEntries = Object.entries(IMAGE_MANIFEST);
-        const total = imageEntries.length + BEATMAP_MANIFEST.length + PRELOAD_AUDIO_MANIFEST.length + 1;
+        const songAssets = Resource.getSongAssets();
+        const total =
+            imageEntries.length +
+            BEATMAP_MANIFEST.length +
+            PRELOAD_AUDIO_MANIFEST.length +
+            songAssets.length +
+            1;
         let completed = 0;
 
         const tick = () => {
@@ -300,9 +327,18 @@ export class Resource {
         });
 
         // Preload SFX & voice audio buffers
+        Resource._PRELOAD_AUDIO_ASSETS = [];
         const audioPromises = PRELOAD_AUDIO_MANIFEST.map(([key, url, group]) => {
             const asset = new SoundAsset(url, group, true);
             Resource[key] = asset;
+            Resource._PRELOAD_AUDIO_ASSETS.push(asset);
+            return asset.load().then(() => {
+                tick();
+            });
+        });
+
+        // Preload all 4 song MP3s before showing menu so first playthrough has instant audio
+        const songPromises = songAssets.map((asset) => {
             return asset.load().then(() => {
                 tick();
             });
@@ -327,6 +363,7 @@ export class Resource {
             ...imagePromises,
             ...beatmapPromises,
             ...audioPromises,
+            ...songPromises,
             fontPromise,
         ]);
     }
