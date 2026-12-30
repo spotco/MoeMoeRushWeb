@@ -34,10 +34,10 @@
 
 ## Phase 5: Verification & QA Sign-Off
 - [x] Automated unit check for `BeatMapParser` + `Song` + `Util.random` across all 4 `.osu` beatmaps
-- [ ] Headless Chromium Playwright E2E test on port `8106`:
+- [x] Headless Chromium Playwright E2E test on port `8106`:
   - Zero 404s, zero console/page errors
   - Visual screenshot inspection of Main Menu, Intro Cartoon, Gameplay (3D road/buildings/cars/enemies + PlayerGirl + HUD + hit particles/popups), and EndCard (both Win and Fail/Lose)
   - Verify all 4 songs load and run cleanly
   - Verify audio sync, hit judgements (Perfect/Great/OK/Miss), combo, health drain, ESC skip, ESC+Q exit, Main Menu return, and localStorage persistence
-- [ ] Fix all Reviewer defects until clean sign-off
-- [ ] Clean local git commits (no push)
+- [x] Fix all Reviewer defects until clean sign-off
+- [x] Clean local git commits (no push)
